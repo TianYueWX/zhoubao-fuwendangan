@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onUnmounted } from "vue";
-import { ArrowUpRight, BarChart3, ClipboardCheck, Layers, PackageOpen, Workflow } from "@lucide/vue";
+import { ArrowUpRight, BarChart3, ClipboardCheck, Layers, MessageCircle, PackageOpen, Workflow } from "@lucide/vue";
 import { navigate } from "@/router/hash";
 import { editorialUnlocked, knock, resetKnock } from "@/tools/editorialAccess";
 import { isEditorialAdmin } from "@/tools/sources/auth";
@@ -198,6 +198,15 @@ onUnmounted(() => {
         >
           <PackageOpen :size="18" aria-hidden="true" />
           开卡包
+        </button>
+        <button
+          type="button"
+          class="shortcut-btn"
+          title="聊天泡泡 · 头像加一句话做成聊天气泡贴纸"
+          @click="navigate({ view: 'bubble' })"
+        >
+          <MessageCircle :size="18" aria-hidden="true" />
+          聊天泡泡
         </button>
         <!-- 卡池是管理员私有台账:未登录不出现,避免点了撞门禁 -->
         <button

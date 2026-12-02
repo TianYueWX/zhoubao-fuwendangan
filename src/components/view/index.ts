@@ -27,6 +27,7 @@ import ChainBoardView from "./ChainBoardView.vue";
 import RankLadderView from "./RankLadderView.vue";
 import GamesView from "./GamesView.vue";
 import BoosterOpeningView from "./BoosterOpeningView.vue";
+import BubbleView from "./BubbleView.vue";
 import RulesQaView from "./RulesQaView.vue";
 import RuleBookView from "./RuleBookView.vue";
 import ToolPlaceholder from "./ToolPlaceholder.vue";
@@ -84,6 +85,9 @@ export const ViewComponents: Record<string, unknown> = {
   /* 小工具:补充包模拟器(直接读公开卡表,开包记录落在本机) */
   booster: BoosterOpeningView,
 
+  /* 小工具:聊天泡泡(预设头像来自公开表,头像只在内存里裁切) */
+  bubble: BubbleView,
+
   /* 编辑部(隐藏栏目:连点报头刊名解锁 + 管理员门禁) */
   editorial: EditorialHub,
   "editorial-cards": AdminCardEditor,
@@ -110,6 +114,7 @@ export {
   RankLadderView,
   GamesView,
   BoosterOpeningView,
+  BubbleView,
   RulesQaView,
   RuleBookView,
   ToolPlaceholder,

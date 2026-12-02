@@ -284,6 +284,17 @@ export const TOOLS: readonly ToolDef[] = Object.freeze([
     needsData: false,
     unavailableHint: "需要配置公开只读的 Supabase 卡牌数据源",
   },
+  {
+    code: "bubble",
+    short: "聊天泡泡",
+    label: "聊天泡泡",
+    desc: "头像加一句话做成聊天气泡贴纸，调色换字导出 PNG",
+    group: "reference",
+    source: "supabase",
+    badge: "小工具",
+    needsData: false,
+    unavailableHint: "需要配置公开只读的 chat_bubble_presets 预设表",
+  },
 
   /* ── 编辑部(隐藏栏目:连点报头刊名解锁,且必须管理员登录) ──
    * editorial 是栏目首页(hub),其余 5 个工具各自独立成页。
