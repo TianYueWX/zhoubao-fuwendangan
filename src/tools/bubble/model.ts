@@ -35,7 +35,6 @@ export interface BubblePalette {
   bubbleColor: string;
   textColor: string;
   avatarBackground: string;
-  transparent: boolean;
 }
 
 export interface BubbleExportSize {
@@ -52,7 +51,6 @@ export interface BubbleSpec {
   bubbleColor: string;
   textColor: string;
   avatarBackground: string;
-  transparent: boolean;
   fontId: BubbleFontId;
   fontWeight: number;
   fontSize: number;
@@ -149,29 +147,26 @@ export const BUBBLE_PALETTES: readonly BubblePalette[] = [
   {
     id: "dark",
     label: "暗色聊天",
-    backgroundColor: "#000000",
-    bubbleColor: "#272A2E",
-    textColor: "#FFFFFF",
-    avatarBackground: "#25272B",
-    transparent: false,
+    backgroundColor: "#000000FF",
+    bubbleColor: "#272A2EFF",
+    textColor: "#FFFFFFFF",
+    avatarBackground: "#25272BFF",
   },
   {
     id: "light",
     label: "浅色聊天",
-    backgroundColor: "#F4F1EA",
-    bubbleColor: "#FFFFFF",
-    textColor: "#2C2C2C",
-    avatarBackground: "#E7E0D2",
-    transparent: false,
+    backgroundColor: "#F4F1EAFF",
+    bubbleColor: "#FFFFFFFF",
+    textColor: "#2C2C2CFF",
+    avatarBackground: "#E7E0D2FF",
   },
   {
     id: "clear",
     label: "透明底",
-    backgroundColor: "#101114",
-    bubbleColor: "#272A2E",
-    textColor: "#FFFFFF",
-    avatarBackground: "#25272B",
-    transparent: true,
+    backgroundColor: "#10111400",
+    bubbleColor: "#272A2EFF",
+    textColor: "#FFFFFFFF",
+    avatarBackground: "#25272BFF",
   },
 ];
 
@@ -205,7 +200,6 @@ export function createDefaultSpec(): BubbleSpec {
     bubbleColor: DEFAULT_PALETTE.bubbleColor,
     textColor: DEFAULT_PALETTE.textColor,
     avatarBackground: DEFAULT_PALETTE.avatarBackground,
-    transparent: DEFAULT_PALETTE.transparent,
     fontId: "sans",
     fontWeight: 700,
     fontSize: BUBBLE_DESIGN.fontSizeDefault,
@@ -222,18 +216,55 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** 把 #rgb / #rrggbb 转成带透明度的 rgba；用于占位剪影。 */
-export function hexToRgba(hex: string, alpha: number): string {
-  const value = hex.trim().replace(/^#/, "");
-  const full = value.length === 3
-    ? value.split("").map((char) => char + char).join("")
-    : value;
-  if (!/^[0-9a-f]{6}$/i.test(full)) return `rgba(255, 255, 255, ${alpha})`;
-  const int = Number.parseInt(full, 16);
-  const r = (int >> 16) & 255;
-  const g = (int >> 8) & 255;
-  const b = int & 255;
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+interface ParsedColor {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+}
+
+function parseColor(value: string): ParsedColor {
+  const raw = value.trim().replace(/^#/, "");
+  const full = raw.length === 3 || raw.length === 4
+    ? raw.split("").map((char) => char + char).join("")
+    : raw;
+  if (!/^[0-9a-f]{6}([0-9a-f]{2})?$/i.test(full)) {
+    return { r: 255, g: 255, b: 255, a: 1 };
+  }
+  return {
+    r: Number.parseInt(full.slice(0, 2), 16),
+    g: Number.parseInt(full.slice(2, 4), 16),
+    b: Number.parseInt(full.slice(4, 6), 16),
+    a: full.length === 8 ? Number.parseInt(full.slice(6, 8), 16) / 255 : 1,
+  };
+}
+
+/** 把 #rgb / #rrggbb / #rgba / #rrggbbaa 转成 rgba；alpha 是额外乘数。 */
+export function hexToRgba(hex: string, alpha = 1): string {
+  const color = parseColor(hex);
+  const resolved = clamp(color.a * alpha, 0, 1);
+  return `rgba(${color.r}, ${color.g}, ${color.b}, ${Number(resolved.toFixed(4))})`;
+}
+
+export function colorAlpha(hex: string): number {
+  return parseColor(hex).a;
+}
+
+/** 给 <input type="color"> 用的 6 位十六进制。 */
+export function colorHex(hex: string): string {
+  const color = parseColor(hex);
+  return `#${[color.r, color.g, color.b]
+    .map((channel) => channel.toString(16).padStart(2, "0"))
+    .join("")}`.toUpperCase();
+}
+
+/** 保留 RGB，只改 alpha；存储格式统一为 #RRGGBBAA。 */
+export function withColorAlpha(hex: string, alpha: number): string {
+  const color = parseColor(hex);
+  const alphaHex = Math.round(clamp(alpha, 0, 1) * 255)
+    .toString(16)
+    .padStart(2, "0");
+  return `${colorHex(hex)}${alphaHex}`.toUpperCase();
 }
 
 /* ── 文本换行 ───────────────────────────────────────────────── */
@@ -353,13 +384,13 @@ export function layoutSticker(
   );
   const contentWidth = BUBBLE_DESIGN.avatarSize + BUBBLE_DESIGN.gap + bubbleWidth;
   const contentHeight = Math.max(BUBBLE_DESIGN.avatarSize, bubbleHeight);
-  const margin = spec.transparent
-    ? 0
-    : clamp(
+  const margin = colorAlpha(spec.backgroundColor) > 0
+    ? clamp(
         Math.round(spec.margin),
         BUBBLE_DESIGN.marginMin,
         BUBBLE_DESIGN.marginMax,
-      );
+      )
+    : 0;
 
   const avatarY = margin + Math.round((contentHeight - BUBBLE_DESIGN.avatarSize) / 2);
   const bubbleX = margin + BUBBLE_DESIGN.avatarSize + BUBBLE_DESIGN.gap;

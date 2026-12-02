@@ -28,8 +28,11 @@ import {
   BUBBLE_FONTS,
   BUBBLE_PALETTES,
   bubbleFont,
+  colorAlpha,
+  colorHex,
   createDefaultSpec,
   formatBytes,
+  hexToRgba,
   layoutSticker,
   type BubbleColorKey,
   type BubbleExportSizeId,
@@ -38,6 +41,7 @@ import {
   type BubblePalette,
   type BubbleSpec,
   type ChatBubblePreset,
+  withColorAlpha,
 } from "@/tools/bubble/model";
 import {
   paintSticker,
@@ -99,6 +103,9 @@ const previewDimensions = computed(() =>
   layout.value ? `${layout.value.width} × ${layout.value.height}` : "—",
 );
 const hasAvatar = computed(() => Boolean(avatarUrl.value));
+const isBackgroundTransparent = computed(
+  () => colorAlpha(spec.backgroundColor) === 0,
+);
 const exportBusy = computed(() => exporting.value || copying.value);
 const estimateLabel = computed(() => {
   const estimate = exportEstimate.value;
@@ -417,20 +424,18 @@ function applyPalette(palette: BubblePalette): void {
   spec.bubbleColor = palette.bubbleColor;
   spec.textColor = palette.textColor;
   spec.avatarBackground = palette.avatarBackground;
-  spec.transparent = palette.transparent;
   activePalette.value = palette.id;
-}
-
-function onTransparentChange(): void {
-  activePalette.value = "";
 }
 
 function onColorInput(key: BubbleColorKey, event: Event): void {
   const input = event.target as HTMLInputElement;
-  if (key === "backgroundColor") spec.backgroundColor = input.value;
-  else if (key === "bubbleColor") spec.bubbleColor = input.value;
-  else if (key === "textColor") spec.textColor = input.value;
-  else spec.avatarBackground = input.value;
+  spec[key] = withColorAlpha(input.value, colorAlpha(spec[key]));
+  activePalette.value = "";
+}
+
+function onColorAlphaInput(key: BubbleColorKey, event: Event): void {
+  const input = event.target as HTMLInputElement;
+  spec[key] = withColorAlpha(spec[key], Number(input.value) / 100);
   activePalette.value = "";
 }
 
@@ -600,7 +605,7 @@ onBeforeUnmount(() => {
           <div class="section-head">
             <span class="section-index">02</span>
             <h2>配色</h2>
-            <span class="section-note">背景可透明</span>
+            <span class="section-note">四色均可调透明度</span>
           </div>
 
           <div class="palette-grid">
@@ -613,47 +618,51 @@ onBeforeUnmount(() => {
               @click="applyPalette(palette)"
             >
               <span class="palette-dots" aria-hidden="true">
-                <i :style="{ backgroundColor: palette.backgroundColor }"></i>
-                <i :style="{ backgroundColor: palette.bubbleColor }"></i>
-                <i :style="{ backgroundColor: palette.textColor }"></i>
+                <i :style="{ backgroundColor: hexToRgba(palette.backgroundColor) }"></i>
+                <i :style="{ backgroundColor: hexToRgba(palette.bubbleColor) }"></i>
+                <i :style="{ backgroundColor: hexToRgba(palette.textColor) }"></i>
               </span>
               <span>{{ palette.label }}</span>
             </button>
           </div>
 
-          <div class="switch-row">
-            <div>
-              <strong>透明背景</strong>
-              <small>导出时贴边紧裁，不填底色</small>
-            </div>
-            <label class="switch">
-              <input
-                v-model="spec.transparent"
-                type="checkbox"
-                @change="onTransparentChange"
-              />
-              <span class="switch-track" aria-hidden="true"></span>
-            </label>
-          </div>
+          <p class="color-hint">
+            背景、气泡、文字和头像底色都可以调透明度；背景拉到 0% 就是透明贴纸。
+          </p>
 
           <div class="color-list">
-            <label
+            <div
               v-for="field in colorFields"
               :key="field.key"
               class="color-row"
             >
-              <span>{{ field.label }}</span>
-              <span class="color-control">
-                <input
-                  type="color"
-                  :value="spec[field.key]"
-                  :disabled="field.key === 'backgroundColor' && spec.transparent"
-                  :aria-label="field.label"
-                  @input="onColorInput(field.key, $event)"
-                />
-                <code>{{ spec[field.key].toUpperCase() }}</code>
-              </span>
-            </label>
+              <div class="color-row-head">
+                <span>{{ field.label }}</span>
+                <span class="color-control">
+                  <input
+                    type="color"
+                    :value="colorHex(spec[field.key])"
+                    :aria-label="`${field.label}基色`"
+                    @input="onColorInput(field.key, $event)"
+                  />
+                  <code>{{ colorHex(spec[field.key]) }}</code>
+                  <span class="alpha-value">
+                    {{ Math.round(colorAlpha(spec[field.key]) * 100) }}%
+                  </span>
+                </span>
+              </div>
+              <input
+                class="alpha-range"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                :value="Math.round(colorAlpha(spec[field.key]) * 100)"
+                :style="{ '--alpha-progress': `${Math.round(colorAlpha(spec[field.key]) * 100)}%` }"
+                :aria-label="`${field.label}透明度`"
+                @input="onColorAlphaInput(field.key, $event)"
+              />
+            </div>
           </div>
         </section>
 
@@ -795,7 +804,7 @@ onBeforeUnmount(() => {
             <div class="field-label-row">
               <label for="bubble-margin">外留白</label>
               <span class="field-value">
-                {{ spec.transparent ? 0 : spec.margin }} px
+                {{ isBackgroundTransparent ? 0 : spec.margin }} px
               </span>
             </div>
             <input
@@ -805,12 +814,12 @@ onBeforeUnmount(() => {
               min="0"
               max="80"
               step="2"
-              :disabled="spec.transparent"
+              :disabled="isBackgroundTransparent"
             />
             <p class="field-hint">
               {{
-                spec.transparent
-                  ? "透明背景自动贴边，导出时没有外围留白。"
+                isBackgroundTransparent
+                  ? "背景完全透明时自动贴边，导出时没有外围留白。"
                   : "有底色时留一圈边，避免气泡贴到图边。"
               }}
             </p>
@@ -1202,14 +1211,15 @@ onBeforeUnmount(() => {
 .avatar-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
   margin-top: 9px;
 }
 
 .avatar-picker-btn {
   width: auto;
+  min-width: 0;
   min-height: 34px;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   font-size: 10px;
 }
 
@@ -1289,97 +1299,40 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-.switch-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 14px;
-  padding-top: 13px;
+.color-hint {
+  margin: 12px 0 0;
+  padding-top: 12px;
   border-top: 1px dashed var(--bubble-line);
-}
-
-.switch-row strong {
-  display: block;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.switch-row small {
-  display: block;
-  margin-top: 2px;
   color: var(--bubble-subtle);
   font-size: 9px;
-}
-
-.switch {
-  position: relative;
-  display: block;
-  width: 38px;
-  height: 21px;
-  flex: 0 0 auto;
-}
-
-.switch input {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.switch-track {
-  position: absolute;
-  inset: 0;
-  border-radius: 999px;
-  background: #d7cfc1;
-  transition: background 160ms ease;
-}
-
-.switch-track::after {
-  content: "";
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 15px;
-  height: 15px;
-  border-radius: 999px;
-  background: #fffdf7;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-  transition: transform 160ms ease;
-}
-
-.switch input:checked + .switch-track {
-  background: var(--bubble-brand);
-}
-
-.switch input:checked + .switch-track::after {
-  transform: translateX(17px);
-}
-
-.switch input:focus-visible + .switch-track {
-  outline: 2px solid var(--bubble-brand);
-  outline-offset: 2px;
+  line-height: 1.55;
 }
 
 .color-list {
   display: grid;
-  gap: 4px;
-  margin-top: 11px;
+  gap: 0;
+  margin-top: 6px;
 }
 
 .color-row {
+  display: grid;
+  gap: 3px;
+  padding: 7px 0;
+  border-bottom: 1px dashed var(--bubble-line);
+  color: var(--bubble-muted);
+  font-size: 10px;
+}
+
+.color-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.color-row-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 4px 0;
-  color: var(--bubble-muted);
-  font-size: 10px;
-  cursor: pointer;
 }
 
 .color-control {
@@ -1398,17 +1351,88 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
-.color-control input[type="color"]:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
+.color-control input[type="color"]:focus-visible {
+  outline: 2px solid var(--bubble-brand);
+  outline-offset: 2px;
 }
 
 .color-control code {
-  min-width: 62px;
+  min-width: 58px;
   color: var(--bubble-subtle);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 9px;
   text-align: right;
+}
+
+.alpha-value {
+  min-width: 34px;
+  color: var(--bubble-brand);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
+
+.alpha-range {
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.alpha-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    #b9aa99 var(--alpha-progress, 0%),
+    #e5dccf var(--alpha-progress, 0%)
+  );
+}
+
+.alpha-range::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 2px solid #fffdf7;
+  border-radius: 50%;
+  background: var(--bubble-brand);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.24);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.alpha-range::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: #e5dccf;
+}
+
+.alpha-range::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: #b9aa99;
+}
+
+.alpha-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fffdf7;
+  border-radius: 50%;
+  background: var(--bubble-brand);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.24);
+}
+
+.alpha-range:focus-visible {
+  outline: 2px solid var(--bubble-brand);
+  outline-offset: 3px;
+  border-radius: 999px;
 }
 
 /* ── 文字 ───────────────────────────────────────────────────── */
@@ -2008,6 +2032,11 @@ onBeforeUnmount(() => {
     width: 100%;
   }
 
+  .avatar-actions .avatar-picker-btn {
+    width: auto;
+    flex: 1 1 0;
+  }
+
   .toast {
     right: 12px;
     bottom: 16px;
@@ -2031,8 +2060,6 @@ onBeforeUnmount(() => {
   .size-card,
   .btn-primary,
   .btn-secondary,
-  .switch-track,
-  .switch-track::after,
   .toast-enter-active,
   .toast-leave-active {
     transition: none;

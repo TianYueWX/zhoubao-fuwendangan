@@ -6,6 +6,7 @@
  * ================================================================ */
 
 import {
+  colorAlpha,
   hexToRgba,
   layoutSticker,
   type BubbleLayout,
@@ -54,7 +55,7 @@ export function loadBubbleImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
-function roundedRectPath(
+function roundedRectSubpath(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -63,7 +64,6 @@ function roundedRectPath(
   radius: number,
 ): void {
   const r = Math.min(radius, width / 2, height / 2);
-  ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.lineTo(x + width - r, y);
   ctx.quadraticCurveTo(x + width, y, x + width, y + r);
@@ -74,6 +74,18 @@ function roundedRectPath(
   ctx.lineTo(x, y + r);
   ctx.quadraticCurveTo(x, y, x + r, y);
   ctx.closePath();
+}
+
+function roundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+): void {
+  ctx.beginPath();
+  roundedRectSubpath(ctx, x, y, width, height, radius);
 }
 
 function drawImageCover(
@@ -137,8 +149,10 @@ function drawAvatarPlaceholder(
   ctx.arc(cx, y + size * 0.47, size * 0.205, 0, Math.PI * 2);
   ctx.fill();
 
-  // 眼睛用头像底色「挖」出来，像剪影上的两个小孔。
-  ctx.fillStyle = spec.avatarBackground;
+  // 眼睛用头像底色「挖」出来；底色全透明时退回到浅色墨点。
+  ctx.fillStyle = colorAlpha(spec.avatarBackground) > 0.05
+    ? hexToRgba(spec.avatarBackground)
+    : hexToRgba(spec.textColor, 0.42);
   ctx.beginPath();
   ctx.ellipse(cx - size * 0.072, y + size * 0.455, size * 0.018, size * 0.038, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -167,29 +181,33 @@ export function paintSticker(
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
 
-  if (!spec.transparent) {
-    ctx.fillStyle = spec.backgroundColor;
+  if (colorAlpha(spec.backgroundColor) > 0) {
+    ctx.fillStyle = hexToRgba(spec.backgroundColor);
     ctx.fillRect(0, 0, layout.width, layout.height);
   }
 
-  // 气泡尾巴先画，再把圆角气泡盖上去，接缝自然。
-  ctx.fillStyle = spec.bubbleColor;
-  ctx.beginPath();
-  ctx.moveTo(layout.tail.baseTop[0], layout.tail.baseTop[1]);
-  ctx.lineTo(layout.tail.tip[0], layout.tail.tip[1]);
-  ctx.lineTo(layout.tail.baseBottom[0], layout.tail.baseBottom[1]);
-  ctx.closePath();
-  ctx.fill();
-
-  roundedRectPath(
-    ctx,
-    layout.bubble.x,
-    layout.bubble.y,
-    layout.bubble.width,
-    layout.bubble.height,
-    layout.bubble.radius,
-  );
-  ctx.fill();
+  /*
+   * 尾巴和气泡放在同一条路径里一次 fill：
+   * 半透明气泡不会在接缝处叠出更深的一条边。
+   * 尾巴按 baseTop → baseBottom → tip 绕向，和圆角矩形同向。
+   */
+  if (colorAlpha(spec.bubbleColor) > 0) {
+    ctx.beginPath();
+    ctx.moveTo(layout.tail.baseTop[0], layout.tail.baseTop[1]);
+    ctx.lineTo(layout.tail.baseBottom[0], layout.tail.baseBottom[1]);
+    ctx.lineTo(layout.tail.tip[0], layout.tail.tip[1]);
+    ctx.closePath();
+    roundedRectSubpath(
+      ctx,
+      layout.bubble.x,
+      layout.bubble.y,
+      layout.bubble.width,
+      layout.bubble.height,
+      layout.bubble.radius,
+    );
+    ctx.fillStyle = hexToRgba(spec.bubbleColor);
+    ctx.fill();
+  }
 
   // 头像：圆角裁剪 + cover。
   ctx.save();
@@ -202,7 +220,7 @@ export function paintSticker(
     layout.avatar.radius,
   );
   ctx.clip();
-  ctx.fillStyle = spec.avatarBackground;
+  ctx.fillStyle = hexToRgba(spec.avatarBackground);
   ctx.fillRect(
     layout.avatar.x,
     layout.avatar.y,
@@ -231,7 +249,7 @@ export function paintSticker(
   ctx.restore();
 
   // 文字：垂直居中，逐行画；空行保留行高。
-  ctx.fillStyle = spec.textColor;
+  ctx.fillStyle = hexToRgba(spec.textColor);
   ctx.font = layout.font;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
