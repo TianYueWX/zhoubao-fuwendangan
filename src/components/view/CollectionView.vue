@@ -10,6 +10,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ArrowUpDown, CircleDot, Download, RefreshCw, Search, X } from "@lucide/vue";
 import EditorialGate from "@/components/admin/EditorialGate.vue";
 import CardDetailModal from "@/components/carddex/CardDetailModal.vue";
+import { addToBoardInbox, type BoardCardRef } from "@/tools/board/inbox";
 import CarddexFilters from "@/components/carddex/CarddexFilters.vue";
 import CarddexSortDialog from "@/components/carddex/CarddexSortDialog.vue";
 import { standardFacetGroups } from "@/components/carddex/facets";
@@ -369,6 +370,11 @@ onBeforeUnmount(() => {
 watch(isEditorialAdmin, (admin) => {
   if (admin && collection.phase.value !== "ready") void collection.load();
 });
+
+/** 卡牌详情 → 白板收件箱（面板只负责排队，真正插入在打开白板时）。 */
+function sendToBoard(payload: BoardCardRef): void {
+  addToBoardInbox(payload);
+}
 </script>
 
 <template>
@@ -587,6 +593,7 @@ watch(isEditorialAdmin, (admin) => {
       :show-pin="false"
       @close="detailKey = null"
       @viewer="openViewer"
+      @board="sendToBoard"
     />
   </div>
 </template>

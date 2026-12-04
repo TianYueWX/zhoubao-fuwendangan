@@ -13,6 +13,7 @@ import CarddexTile from "@/components/carddex/CarddexTile.vue";
 import CarddexFilters from "@/components/carddex/CarddexFilters.vue";
 import CarddexSortDialog from "@/components/carddex/CarddexSortDialog.vue";
 import CardDetailModal from "@/components/carddex/CardDetailModal.vue";
+import { addToBoardInbox, type BoardCardRef } from "@/tools/board/inbox";
 import PinnedCardsModal from "@/components/carddex/PinnedCardsModal.vue";
 import CardImageViewer from "@/components/carddex/CardImageViewer.vue";
 import { buildCarddexData, printKey } from "@/components/carddex/data";
@@ -506,6 +507,11 @@ onBeforeUnmount(() => {
   window.removeEventListener("keydown", keydown);
   document.body.style.overflow = "";
 });
+
+/** 卡牌详情 → 白板收件箱（面板只负责排队，真正插入在打开白板时）。 */
+function sendToBoard(payload: BoardCardRef): void {
+  addToBoardInbox(payload);
+}
 </script>
 
 <template>
@@ -754,6 +760,7 @@ onBeforeUnmount(() => {
       @next="stepDetail(1)"
       @pin="togglePin"
       @viewer="openViewer"
+      @board="sendToBoard"
     />
 
     <Teleport to="body"

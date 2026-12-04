@@ -24,6 +24,7 @@ import DecksView from "./DecksView.vue";
 import DeckBuilderView from "./DeckBuilderView.vue";
 import DeckDetailView from "./DeckDetailView.vue";
 import ChainBoardView from "./ChainBoardView.vue";
+import BoardView from "./BoardView.vue";
 import RankLadderView from "./RankLadderView.vue";
 import GamesView from "./GamesView.vue";
 import BoosterOpeningView from "./BoosterOpeningView.vue";
@@ -76,6 +77,9 @@ export const ViewComponents: Record<string, unknown> = {
   /* 小工具:结算链推演(卡池来自内置卡表,无需数据包) */
   chain: ChainBoardView,
 
+  /* 小工具:白板(自由画布,卡池来自内置卡表) */
+  board: BoardView,
+
   /* 小工具:积分榜速查(直连官方网关,只落本机快照,无需数据包) */
   rank: RankLadderView,
 
@@ -111,6 +115,7 @@ export {
   RegionView,
   DecksView,
   ChainBoardView,
+  BoardView,
   RankLadderView,
   GamesView,
   BoosterOpeningView,

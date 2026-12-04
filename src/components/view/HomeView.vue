@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onUnmounted } from "vue";
-import { ArrowUpRight, BarChart3, ClipboardCheck, Layers, MessageCircle, PackageOpen, Workflow } from "@lucide/vue";
+import { ArrowUpRight, BarChart3, ClipboardCheck, Layers, LayoutDashboard, MessageCircle, PackageOpen, Workflow } from "@lucide/vue";
 import { navigate } from "@/router/hash";
 import { editorialUnlocked, knock, resetKnock } from "@/tools/editorialAccess";
 import { isEditorialAdmin } from "@/tools/sources/auth";
@@ -163,6 +163,15 @@ onUnmounted(() => {
       -->
       <div class="home-shortcuts" aria-label="小工具">
         <span class="shortcuts-label">小工具</span>
+        <button
+          type="button"
+          class="shortcut-btn"
+          title="白板 · 贴卡牌、写便签、画箭头"
+          @click="navigate({ view: 'board' })"
+        >
+          <LayoutDashboard :size="18" aria-hidden="true" />
+          白板
+        </button>
         <button
           type="button"
           class="shortcut-btn"

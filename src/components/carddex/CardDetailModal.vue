@@ -1,10 +1,19 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { ArrowLeft, ArrowRight, Bookmark, BookmarkCheck, MessageCircle, X } from "@lucide/vue";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bookmark,
+  BookmarkCheck,
+  LayoutDashboard,
+  MessageCircle,
+  X,
+} from "@lucide/vue";
 import CarddexImage from "./CarddexImage.vue";
 import { printKey, printRotation } from "./data";
 import CardEffectText from "./CardEffectText.vue";
 import { segmentQaText } from "@/tools/sync/qa";
+import type { BoardCardRef } from "@/tools/board/inbox";
 import type {
   CardIcon,
   CardPrint,
@@ -35,8 +44,10 @@ const emit = defineEmits<{
   next: [];
   pin: [print: CardPrint];
   viewer: [print: CardPrint];
+  board: [payload: BoardCardRef];
 }>();
 const selectedKey = ref("");
+const addedToBoard = ref(false);
 const panel = ref<"info" | "qa">("info");
 const expandedQa = ref<Set<string>>(new Set());
 const selected = computed(
@@ -104,12 +115,23 @@ watch(
     selectedKey.value = props.item?.print ? printKey(props.item.print) : "";
     panel.value = "info";
     expandedQa.value = new Set();
+    addedToBoard.value = false;
   },
   { immediate: true },
 );
 
 function togglePanel(): void {
   panel.value = panel.value === "qa" ? "info" : "qa";
+}
+function addToBoard(): void {
+  if (!selected.value || !props.item) return;
+  emit("board", {
+    cardNo: selected.value.cardNo,
+    name: props.item.base.nameCn,
+    image: selected.value.imageUrl,
+    at: Date.now(),
+  });
+  addedToBoard.value = true;
 }
 function qaQuestion(q: CardQa): string {
   return props.locale === "en" && q.questionEn ? q.questionEn : q.question;
@@ -168,6 +190,15 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
             >
               <MessageCircle :size="14" aria-hidden="true" />
               <span class="qa-badge">{{ qa.length }}</span>
+            </button>
+            <button
+              v-if="selected"
+              type="button"
+              :class="{ pinned: addedToBoard }"
+              title="加入白板"
+              @click="addToBoard"
+            >
+              <LayoutDashboard :size="16" aria-hidden="true" />
             </button>
             <button
               v-if="showPin && selected"
@@ -249,6 +280,16 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
             >
               <MessageCircle :size="14" aria-hidden="true" />
               <span class="qa-badge">{{ qa.length }}</span>
+            </button>
+            <button
+              v-if="selected"
+              type="button"
+              :class="{ pinned: addedToBoard }"
+              title="把这张卡放到白板上"
+              @click="addToBoard"
+            >
+              <LayoutDashboard :size="14" aria-hidden="true" />
+              {{ addedToBoard ? "已加入白板" : "加入白板" }}
             </button>
             <button type="button" :disabled="!canPrev || panel === 'qa'" @click="emit('prev')">
               <ArrowLeft :size="14" aria-hidden="true" /> {{ locale === "zh" ? "上一张" : "Previous" }}

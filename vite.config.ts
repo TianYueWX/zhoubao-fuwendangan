@@ -29,6 +29,8 @@ export default defineConfig({
   worker: { format: 'es' },
 
   resolve: {
+    // Excalidraw 与宿主 React 必须共用同一份实例
+    dedupe: ['react', 'react-dom', '@excalidraw/excalidraw'],
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url))
     }
@@ -75,6 +77,6 @@ export default defineConfig({
   },
 
   optimizeDeps: {
-    include: ['echarts', 'papaparse', 'vue']
+    include: ['echarts', 'papaparse', 'vue', 'react', 'react-dom']
   }
 });

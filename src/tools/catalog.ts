@@ -252,6 +252,16 @@ export const TOOLS: readonly ToolDef[] = Object.freeze([
     needsData: false,
   },
   {
+    code: "board",
+    short: "白板",
+    label: "白板",
+    desc: "自由画布:贴卡牌、写便签、画箭头,本地多盘位自动保存",
+    group: "reference",
+    source: "static",
+    badge: "小工具",
+    needsData: false,
+  },
+  {
     code: "rank",
     short: "积分榜",
     label: "积分榜速查",
