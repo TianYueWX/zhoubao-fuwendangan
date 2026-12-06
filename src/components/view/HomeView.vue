@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onUnmounted } from "vue";
-import { ArrowUpRight, BarChart3, ClipboardCheck, Layers, LayoutDashboard, MessageCircle, PackageOpen, Workflow } from "@lucide/vue";
+import { ArrowUpRight, BarChart3, ClipboardCheck, FileBarChart, Layers, LayoutDashboard, MessageCircle, PackageOpen, Workflow } from "@lucide/vue";
 import { navigate } from "@/router/hash";
 import { editorialUnlocked, knock, resetKnock } from "@/tools/editorialAccess";
 import { isEditorialAdmin } from "@/tools/sources/auth";
@@ -41,31 +41,6 @@ onUnmounted(() => {
       </h1>
       <div class="title-rule" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="home-entries" aria-label="档案入口">
-        <button
-          type="button"
-          class="entry-card"
-          @click="navigate({ view: 'journal' })"
-        >
-          <svg
-            class="entry-art"
-            viewBox="0 0 160 104"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path class="art-sheet" d="M35 12h90v80H35z" />
-            <path d="M47 26h42M47 32h25M47 78h66" />
-            <path
-              class="art-bars"
-              d="M51 70V56h10v14m14 0V45h10v25m14 0V36h10v34"
-            />
-            <path
-              class="art-accent"
-              d="m44 56 26-14 21 5 25-27m-11 1 11-1-1 11"
-            />
-          </svg>
-          <span class="entry-label font-display">周报分析</span>
-          <ArrowUpRight class="entry-arrow" aria-hidden="true" />
-        </button>
         <button
           type="button"
           class="entry-card"
@@ -157,12 +132,21 @@ onUnmounted(() => {
       <!--
         小工具入口条
         ─────────────────────────────────────────────────────────
-        与上面的大卡片分工不同:大卡片是「栏目」(周报 / 规则 / 卡牌),
-        这里放不成栏目的单点小工具。第一个是结算链推演,后续小工具
+        与上面的大卡片分工不同:大卡片是「栏目」(规则 / 卡牌 / 构筑),
+        这里放单点小工具。周报分析已降级到这里,排在第一位;后续小工具
         继续往这一排加即可,不影响大卡片布局。
       -->
       <div class="home-shortcuts" aria-label="小工具">
         <span class="shortcuts-label">小工具</span>
+        <button
+          type="button"
+          class="shortcut-btn"
+          title="周报分析 · 本期头条、往期归档与全部分析工具(需载入数据包)"
+          @click="navigate({ view: 'journal' })"
+        >
+          <FileBarChart :size="18" aria-hidden="true" />
+          周报分析
+        </button>
         <button
           type="button"
           class="shortcut-btn"
@@ -235,8 +219,9 @@ onUnmounted(() => {
 
 <style scoped>
 .archive-home {
-  height: 100vh;
-  height: 100dvh;
+  /* 内容不超高时居中;超高时随内容长高,由页面纵向滚动兜底 */
+  min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
   padding: 48px;
@@ -298,7 +283,7 @@ onUnmounted(() => {
   width: min(100%, 1180px);
 }
 .has-editorial .home-entries {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .has-editorial .entry-card {
   padding-inline: 18px;
@@ -363,7 +348,7 @@ onUnmounted(() => {
 }
 .home-entries {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 22px;
 }
 .entry-card {
@@ -434,8 +419,8 @@ onUnmounted(() => {
   align-self: center;
 }
 /* ── 小工具入口条 ──
- * 大卡片下方的一排紧凑按钮。收录不成栏目的单点工具,
- * 保持首页的呼吸感,新增小工具只需在这里再加一个按钮。 */
+ * 大卡片下方的一排紧凑按钮。周报分析降级后排在第一位,
+ * 其余是不成栏目的单点工具;新增小工具只需在这里再加一个按钮。 */
 .home-shortcuts {
   display: flex;
   align-items: center;
@@ -516,6 +501,14 @@ onUnmounted(() => {
   .home-entries {
     grid-template-columns: 1fr;
     gap: 12px;
+  }
+  /* 手机端收紧胶囊按钮:让 360×640 及以上的常见尺寸一屏放下 */
+  .home-shortcuts {
+    gap: 7px;
+  }
+  .shortcut-btn {
+    padding: 8px 13px;
+    font-size: 13px;
   }
   .entry-card {
     min-height: 94px;

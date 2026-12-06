@@ -246,8 +246,14 @@ await sleep(300);
 
 check('首页出现小工具入口条', await evalJs(`!!document.querySelector('.home-shortcuts')`));
 check(
-  '入口按钮文案为「结算链推演」',
-  (await evalJs(`document.querySelector('.shortcut-btn')?.textContent.trim()`)) === '结算链推演'
+  '小工具条第一个是「周报分析」',
+  (await evalJs(`document.querySelector('.shortcut-btn')?.textContent.trim()`)) === '周报分析'
+);
+check(
+  '小工具条仍含「结算链推演」',
+  await evalJs(
+    `[...document.querySelectorAll('.shortcut-btn')].some((b) => b.textContent.trim() === '结算链推演')`
+  )
 );
 check('大卡片仍为 3 张', (await count('.entry-card')) === 3);
 check(
@@ -261,10 +267,60 @@ check(
 );
 await shots('01-home-light');
 
+/* ════════════ 1b. 手机首页不裁切 ════════════ */
+
+console.log('\n== 1b. 手机首页不裁切 ==');
+await cdp('Emulation.setDeviceMetricsOverride', {
+  width: 390,
+  height: 664,
+  deviceScaleFactor: 1,
+  mobile: true,
+});
+await sleep(400);
+check('390×664 无横向溢出', await evalJs(`document.documentElement.scrollWidth <= 390`));
+check(
+  '390×664 内容一屏放下',
+  await evalJs(`document.documentElement.scrollHeight <= window.innerHeight + 2`)
+);
+check(
+  '390×664 小工具条在视口内',
+  await evalJs(`(() => {
+    const el = document.querySelector('.home-shortcuts');
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    return r.bottom <= window.innerHeight + 2 && r.top >= 0;
+  })()`)
+);
+await shots('01b-home-mobile');
+
+await cdp('Emulation.setDeviceMetricsOverride', {
+  width: 320,
+  height: 568,
+  deviceScaleFactor: 1,
+  mobile: true,
+});
+await sleep(400);
+check('320×568 无横向溢出', await evalJs(`document.documentElement.scrollWidth <= 320`));
+check(
+  '320×568 可滚动到底部小工具条',
+  await evalJs(`(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const el = document.querySelector('.home-shortcuts');
+    if (!el) return false;
+    return el.getBoundingClientRect().bottom <= window.innerHeight + 1;
+  })()`)
+);
+await shots('01c-home-mobile-small');
+await cdp('Emulation.clearDeviceMetricsOverride');
+await evalJs(`window.scrollTo(0, 0)`);
+await sleep(400);
+
 /* ════════════ 2. 进入工具 ════════════ */
 
 console.log('\n== 2. 进入 #/chain ==');
-await evalJs(`document.querySelector('.shortcut-btn').click()`);
+await evalJs(
+  `[...document.querySelectorAll('.shortcut-btn')].find((b) => b.textContent.trim() === '结算链推演')?.click()`
+);
 await waitFor(`document.querySelectorAll('.pool-list .pool-item').length > 0`);
 await sleep(400);
 
@@ -345,7 +401,11 @@ await sleep(650);
 check('普通悬停不弹详情', await count('.card-overlay') === 0);
 await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...hoverPoint, button: 'left', buttons: 1, clickCount: 1 });
 await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...hoverPoint, button: 'left', buttons: 0, clickCount: 1 });
-check('普通单击不弹详情', await count('.card-overlay') === 0);
+// 单击是「钉住详情」,与悬停预览不同;点空白关闭后再验 Alt 预览。
+check('普通单击钉住详情', await count('.card-overlay') === 1);
+await evalJs(`document.querySelector('.card-overlay')?.click()`);
+await sleep(100);
+check('点击空白关闭钉住详情', await count('.card-overlay') === 0);
 await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Alt', code: 'AltLeft', windowsVirtualKeyCode: 18, modifiers: 1 });
 await sleep(100);
 check('指向卡牌后按 Alt 显示详情', await count('.card-overlay') === 1);
@@ -424,7 +484,7 @@ check(
 
 console.log('\n== 6. 撤销 / 重做 / 快照 ==');
 const undoOk = await evalJs(`(() => {
-  const b = [...document.querySelectorAll('.tb-btn')].find(x => x.textContent.trim() === '↶');
+  const b = [...document.querySelectorAll('.tb-btn')].find(x => (x.title || '').startsWith('撤销'));
   if (!b || b.disabled) return false; b.click(); return true;
 })()`);
 await sleep(400);
@@ -436,7 +496,7 @@ check(
 );
 
 const redoOk = await evalJs(`(() => {
-  const b = [...document.querySelectorAll('.tb-btn')].find(x => x.textContent.trim() === '↷');
+  const b = [...document.querySelectorAll('.tb-btn')].find(x => (x.title || '').startsWith('重做'));
   if (!b || b.disabled) return false; b.click(); return true;
 })()`);
 await sleep(400);
@@ -468,20 +528,21 @@ const secondSnapshotCards = await evalJs(
 );
 
 
-console.log('\n== 6b. 悬浮快照窗口 ==');
+console.log('\n== 6b. 快照面板 ==');
 await evalJs(`[...document.querySelectorAll('.tb-btn')].find(b => b.textContent.trim() === '快照历史').click()`);
 await sleep(150);
 const panelBefore = await rectOf('.history-panel');
-check('工具栏打开悬浮快照窗口', !!panelBefore);
-await drag('.hp-head', '.actor-bar', 0.3, 0.5);
-const panelAfter = await rectOf('.history-panel');
-check('拖动标题栏移动窗口', panelAfter && panelBefore && Math.abs(panelAfter.x - panelBefore.x) > 20);
+check('工具栏打开快照面板', !!panelBefore);
+check(
+  '快照面板为内嵌栏(不再浮动拖拽)',
+  await evalJs(`getComputedStyle(document.querySelector('.history-panel')).position === 'relative'`)
+);
 await evalJs(`document.querySelector('.hp-close').click()`);
 await sleep(100);
 check('关闭快照窗口', await rectOf('.history-panel') === null);
 await evalJs(`[...document.querySelectorAll('.tb-btn')].find(b => b.textContent.trim() === '快照历史').click()`);
 await sleep(100);
-check('重新打开保留快照与位置', await count('.hp-item') === snapAfter + 1 && Math.abs((await rectOf('.history-panel')).x - panelAfter.x) < 1);
+check('重新打开保留快照', await count('.hp-item') === snapAfter + 1 && !!(await rectOf('.history-panel')));
 await evalJs(`document.querySelector('.hp-close').click()`);
 
 /* ════════════ 7. 演示模式 ════════════ */
@@ -666,7 +727,7 @@ check(
 console.log('\n== 10. 导出与分享 ==');
 check(
   '导出按钮存在',
-  await evalJs(`[...document.querySelectorAll('.tb-btn')].some(b => b.textContent.trim() === '导出')`)
+  await evalJs(`[...document.querySelectorAll('.tb-btn')].some(b => b.textContent.trim() === '导出 JSON')`)
 );
 check(
   '导入入口存在(隐藏的 file input)',
@@ -728,13 +789,10 @@ check('刷新后快照历史仍存在', after.history === before.history && afte
 check('盘名一致', after.name === before.name, `${before.name} → ${after.name}`);
 check('深链下六区仍齐全', (await count('[data-chain-area]')) === 6);
 check('深链下卡池仍就绪', await waitFor(`document.querySelectorAll('.pool-list .pool-item').length > 0`, 40));
-// 浮窗位置存在 localStorage,刷新后应当回到 6b 里拖到的那个位置
 await evalJs(`[...document.querySelectorAll('.tb-btn')].find(b => b.textContent.trim() === '快照历史').click()`);
 await sleep(250);
 const panelAfterReload = await rectOf('.history-panel');
-check('刷新后快照浮窗回到拖动后的位置',
-  !!panelAfterReload && !!panelAfter && Math.abs(panelAfterReload.x - panelAfter.x) < 1,
-  panelAfterReload && panelAfter ? `x ${panelAfter.x} → ${panelAfterReload.x}` : '未打开');
+check('刷新后快照面板仍可打开', !!panelAfterReload);
 await evalJs(`document.querySelector('.hp-close')?.click()`);
 await shots('05-chain-after-reload');
 
@@ -840,7 +898,7 @@ const exportedText = await evalJs(`(async () => {
     return orig.call(this);
   };
   try {
-    var btn = [...document.querySelectorAll('.tb-btn')].find(x => x.textContent.trim() === '导出');
+    var btn = [...document.querySelectorAll('.tb-btn')].find(x => x.textContent.trim() === '导出 JSON');
     if (btn) btn.click();
     if (!captured) return '';
     return await (await fetch(captured)).text();
