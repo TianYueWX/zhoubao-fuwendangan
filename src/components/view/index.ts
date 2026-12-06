@@ -26,6 +26,7 @@ import DeckDetailView from "./DeckDetailView.vue";
 import ChainBoardView from "./ChainBoardView.vue";
 import BoardView from "./BoardView.vue";
 import RankLadderView from "./RankLadderView.vue";
+import ScoreBoardView from "./ScoreBoardView.vue";
 import GamesView from "./GamesView.vue";
 import BoosterOpeningView from "./BoosterOpeningView.vue";
 import BubbleView from "./BubbleView.vue";
@@ -83,6 +84,9 @@ export const ViewComponents: Record<string, unknown> = {
   /* 小工具:积分榜速查(直连官方网关,只落本机快照,无需数据包) */
   rank: RankLadderView,
 
+  /* 小工具:牌桌记分(1v1 BO3,手动记分,记录只存本机) */
+  score: ScoreBoardView,
+
   /* 小工具:小游戏(使用站点内置的 SC 印版卡表) */
   games: GamesView,
 
@@ -117,6 +121,7 @@ export {
   ChainBoardView,
   BoardView,
   RankLadderView,
+  ScoreBoardView,
   GamesView,
   BoosterOpeningView,
   BubbleView,

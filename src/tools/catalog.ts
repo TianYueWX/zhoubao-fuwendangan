@@ -274,6 +274,16 @@ export const TOOLS: readonly ToolDef[] = Object.freeze([
     needsData: false,
   },
   {
+    code: "score",
+    short: "记分",
+    label: "记分工具",
+    desc: "牌桌双人记分:1v1 BO3、得分来源、XP/法力/符能、回合与整轮计时,记录只存本机",
+    group: "reference",
+    source: "static",
+    badge: "小工具",
+    needsData: false,
+  },
+  {
     code: "games",
     short: "小游戏",
     label: "小游戏",

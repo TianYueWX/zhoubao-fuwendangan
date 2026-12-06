@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onUnmounted } from "vue";
-import { ArrowUpRight, BarChart3, ClipboardCheck, FileBarChart, Layers, LayoutDashboard, MessageCircle, PackageOpen, Workflow } from "@lucide/vue";
+import { ArrowUpRight, BarChart3, ClipboardCheck, FileBarChart, Layers, LayoutDashboard, MessageCircle, PackageOpen, Swords, Workflow } from "@lucide/vue";
 import { navigate } from "@/router/hash";
 import { editorialUnlocked, knock, resetKnock } from "@/tools/editorialAccess";
 import { isEditorialAdmin } from "@/tools/sources/auth";
@@ -164,6 +164,15 @@ onUnmounted(() => {
         >
           <Workflow :size="18" aria-hidden="true" />
           结算链推演
+        </button>
+        <button
+          type="button"
+          class="shortcut-btn"
+          title="记分工具 · 牌桌双人记分，BO3、得分来源与整轮计时"
+          @click="navigate({ view: 'score' })"
+        >
+          <Swords :size="18" aria-hidden="true" />
+          记分工具
         </button>
         <button
           type="button"
