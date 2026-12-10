@@ -168,7 +168,7 @@ onUnmounted(() => {
         <button
           type="button"
           class="shortcut-btn"
-          title="记分工具 · 牌桌双人记分，BO3、得分来源与整轮计时"
+          title="记分工具 · 牌桌双人记分，比分、XP 与倒计时"
           @click="navigate({ view: 'score' })"
         >
           <Swords :size="18" aria-hidden="true" />

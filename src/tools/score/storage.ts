@@ -1,23 +1,20 @@
 /* ================================================================
  * src/tools/score/storage.ts
  *
- * 「记分工具」的本机持久化。只有两个键：
- *   riftbound.score.current.v1   当前未完成的整场（含每局明细）
- *   riftbound.score.history.v1   已完成的整场，最多 100 场
+ * 「记分工具」的本机持久化。只有一个键：
+ *   riftbound.score.current.v2   当前场（比分、XP、计时起点）
  *
- * 数据损坏、版本不符、localStorage 不可用时一律当作「没有」——
- * 记分工具不能因为一条坏数据就白屏。写入失败也不抛错，界面照常可用。
+ * 旧版的 history 键在读取时顺手清掉 —— 瘦身后不再有历史。
+ * 数据损坏、版本不符、localStorage 不可用时一律当作「没有」，
+ * 写入失败也不抛错，界面照常可用。
  * ============================================================== */
 
-import { isMatchState } from './model';
-import {
-  MAX_HISTORY,
-  type MatchState,
-  type SavedMatch
-} from './types';
+import { isScoreState } from './model';
+import type { ScoreState } from './types';
 
-export const CURRENT_KEY = 'riftbound.score.current.v1';
-export const HISTORY_KEY = 'riftbound.score.history.v1';
+export const CURRENT_KEY = 'riftbound.score.current.v2';
+/** 瘦身前的历史键，读到就删。 */
+export const LEGACY_KEYS = ['riftbound.score.current.v1', 'riftbound.score.history.v1'];
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -43,36 +40,23 @@ function readJson(storage: StorageLike | null, key: string): unknown {
   }
 }
 
-function writeJson(storage: StorageLike | null, key: string, value: unknown): boolean {
+export function loadCurrent(storage: StorageLike | null = defaultStorage()): ScoreState | null {
+  purgeLegacy(storage);
+  const value = readJson(storage, CURRENT_KEY);
+  return isScoreState(value) ? value : null;
+}
+
+export function saveCurrent(
+  state: ScoreState,
+  storage: StorageLike | null = defaultStorage()
+): boolean {
   if (!storage) return false;
   try {
-    storage.setItem(key, JSON.stringify(value));
+    storage.setItem(CURRENT_KEY, JSON.stringify(state));
     return true;
   } catch {
     return false;
   }
-}
-
-export function isSavedMatch(value: unknown): value is SavedMatch {
-  if (!value || typeof value !== 'object') return false;
-  const row = value as Record<string, unknown>;
-  return (
-    typeof row.savedAt === 'number' &&
-    Number.isFinite(row.savedAt) &&
-    isMatchState(row.match)
-  );
-}
-
-export function loadCurrent(storage: StorageLike | null = defaultStorage()): MatchState | null {
-  const value = readJson(storage, CURRENT_KEY);
-  return isMatchState(value) ? value : null;
-}
-
-export function saveCurrent(
-  match: MatchState,
-  storage: StorageLike | null = defaultStorage()
-): boolean {
-  return writeJson(storage, CURRENT_KEY, match);
 }
 
 export function clearCurrent(storage: StorageLike | null = defaultStorage()): void {
@@ -84,36 +68,14 @@ export function clearCurrent(storage: StorageLike | null = defaultStorage()): vo
   }
 }
 
-export function loadHistory(storage: StorageLike | null = defaultStorage()): SavedMatch[] {
-  const value = readJson(storage, HISTORY_KEY);
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter(isSavedMatch)
-    .sort((a, b) => b.savedAt - a.savedAt)
-    .slice(0, MAX_HISTORY);
-}
-
-export function saveHistory(
-  history: readonly SavedMatch[],
-  storage: StorageLike | null = defaultStorage()
-): boolean {
-  return writeJson(storage, HISTORY_KEY, history.slice(0, MAX_HISTORY));
-}
-
-export function clearHistory(storage: StorageLike | null = defaultStorage()): void {
+/** 删除瘦身前遗留的键（历史与旧形状的当前场）。 */
+export function purgeLegacy(storage: StorageLike | null = defaultStorage()): void {
   if (!storage) return;
-  try {
-    storage.removeItem(HISTORY_KEY);
-  } catch {
-    /* 忽略 */
+  for (const key of LEGACY_KEYS) {
+    try {
+      storage.removeItem(key);
+    } catch {
+      /* 忽略 */
+    }
   }
-}
-
-/** 新记录排最前；超出上限时删最旧。返回新数组，不改入参。 */
-export function pushHistory(
-  history: readonly SavedMatch[],
-  match: MatchState,
-  savedAt: number
-): SavedMatch[] {
-  return [{ savedAt, match }, ...history].slice(0, MAX_HISTORY);
 }

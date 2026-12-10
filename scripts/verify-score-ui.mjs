@@ -1,17 +1,16 @@
 /* ================================================================
  * scripts/verify-score-ui.mjs
  *
- * 「记分工具」(工具 code: score)的构建版浏览器验收。
+ * 「记分工具」(工具 code: score) 的构建版浏览器验收 —— 瘦身版。
  *
- * 覆盖:
- *   1. 首页小工具入口 → #/score
- *   2. 准备页：传奇可空、先手必选、开始按钮门禁
- *   3. 对局页：上下分屏、上方 180°、整轮计时、比分/来源/资源
- *   4. 按侧撤销、下一回合、结束本局、开始下一局
- *   5. BO3 三局、2 胜后不能开下一局、结束整场
- *   6. 结果页、本机记录抽屉、逐局资源与用时
- *   7. 刷新恢复当前场（比分/回合/先手），超时正计时
- *   8. 手机 390×664 / 320×568 不裁切、不横向溢出
+ * 覆盖：
+ *   1. 首页入口 → #/score，无准备页直接进计分板；旧版键被清理
+ *   2. 上下分屏、上方 180°、中间无操作带
+ *   3. +1、按侧撤销、XP 步进与上限
+ *   4. 60 分钟倒计时、超时正计时
+ *   5. 刷新 → 「继续上一场 / 重新开始」两种走向
+ *   6. 最大化：顶栏消失、浏览器返回退出、刷新即退出
+ *   7. 手机 390×664 / 320×568 不裁切、不横向溢出
  *
  * 用法：
  *   1) npm run build:fast
@@ -99,7 +98,6 @@ function cdp(method, params = {}) {
 
 await cdp('Page.enable');
 await cdp('Runtime.enable');
-await cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
 
 async function evalJs(expression) {
   const response = await cdp('Runtime.evaluate', {
@@ -166,54 +164,35 @@ const count = (selector) =>
   evalJs(`document.querySelectorAll(${JSON.stringify(selector)}).length`);
 const text = (selector) =>
   evalJs(`document.querySelector(${JSON.stringify(selector)})?.textContent.trim() ?? ''`);
-const scoreOf = (side) =>
-  evalJs(`document.querySelector('[data-score-side="${side}"] .score-number')?.textContent.trim() ?? ''`);
+const scoreOf = (side) => text(`[data-score-side="${side}"] .score-number`);
+const xpOf = (side) => text(`[data-score-side="${side}"] .xp-value`);
 
-function state() {
+function storeSnapshot() {
   return evalJs(`(() => {
     const store = window.__scoreStore;
-    if (!store || !store.match) return null;
-    const match = store.match;
-    const game = match.games[match.games.length - 1];
+    if (!store || !store.state) return null;
     return {
-      id: match.id,
-      startedAt: match.startedAt,
-      history: store.history.length,
-      games: match.games.length,
-      first: game.first,
-      round: game.round,
-      active: game.active,
-      scoreA: game.sides.a.score,
-      scoreB: game.sides.b.score,
-      xpA: game.sides.a.xp,
-      ended: !!game.result,
-      winner: game.result ? game.result.winner : null,
-      events: game.events.length
+      asking: store.asking,
+      startedAt: store.state.startedAt,
+      scoreA: store.state.sides.a.score,
+      scoreB: store.state.sides.b.score,
+      xpA: store.state.sides.a.xp,
+      xpB: store.state.sides.b.xp
     };
   })()`);
 }
 
-async function fillLegends(a, b) {
-  await evalJs(`(() => {
-    const inputs = document.querySelectorAll('.legend-field input');
-    inputs[0].value = ${JSON.stringify(a)};
-    inputs[0].dispatchEvent(new Event('input', { bubbles: true }));
-    inputs[1].value = ${JSON.stringify(b)};
-    inputs[1].dispatchEvent(new Event('input', { bubbles: true }));
-  })()`);
-  await sleep(120);
+function localKeys() {
+  return evalJs(`({
+    current: localStorage.getItem('riftbound.score.current.v2'),
+    legacyCurrent: localStorage.getItem('riftbound.score.current.v1'),
+    legacyHistory: localStorage.getItem('riftbound.score.history.v1')
+  })`);
 }
 
-async function startMatch(firstLabel = 'A 方先手') {
-  await clickText('.pick-btn', firstLabel);
-  await click('.start-btn');
-  await waitFor(`!!document.querySelector('.score-table')`);
-  await sleep(250);
-}
+/* ════════════ 1. 入口与首屏 ════════════ */
 
-/* ════════════ 1. 首页入口与准备页 ════════════ */
-
-console.log('\n== 1. 首页入口与准备页 ==');
+console.log('\n== 1. 入口与首屏 ==');
 await cdp('Page.navigate', { url: APP });
 await waitFor(`!!document.querySelector('.shortcut-btn')`);
 check(
@@ -222,242 +201,175 @@ check(
     `[...document.querySelectorAll('.shortcut-btn')].some((b) => b.textContent.trim() === '记分工具')`
   )
 );
+
+/* 先塞两条旧数据，验证读取时清理 */
+await evalJs(`(() => {
+  localStorage.setItem('riftbound.score.history.v1', JSON.stringify([{ savedAt: 1, match: {} }]));
+  localStorage.setItem('riftbound.score.current.v1', JSON.stringify({ v: 1, old: true }));
+  return true;
+})()`);
+
 await clickText('.shortcut-btn', '记分工具');
-await waitFor(`!!document.querySelector('.score-setup')`);
+await waitFor(`!!document.querySelector('.score-shell')`);
+await sleep(300);
+
 check('哈希为 #/score', (await evalJs(`location.hash`)) === '#/score');
-check('准备页标题正确', (await text('.setup-title')) === '记分工具');
-check('未选先手时开始按钮禁用', await evalJs(`document.querySelector('.start-btn').disabled === true`));
-await fillLegends('阿狸', '伊瑞莉雅');
-await clickText('.pick-btn', 'A 方先手');
-check('选完先手后可开始', await evalJs(`document.querySelector('.start-btn').disabled === false`));
-await shot('01-setup');
+check('没有准备页，直接是计分板', (await count('.score-shell')) === 1);
+check('没有准备页表单', (await count('.score-setup')) === 0);
+check('没有中间操作带', (await count('[data-center-face]')) === 0);
+check('没有记录抽屉入口', (await count('.hist-card')) === 0);
+const keys = await localKeys();
+check('旧版当前场键已清理', keys.legacyCurrent === null);
+check('旧版历史键已清理', keys.legacyHistory === null);
+check('新键已写入', !!keys.current);
 
-/* ════════════ 2. 对局页基本结构 ════════════ */
+/* ════════════ 2. 分屏结构 ════════════ */
 
-console.log('\n== 2. 对局页基本结构 ==');
-await click('.start-btn');
-await waitFor(`!!document.querySelector('.score-table')`);
-await sleep(350);
-check('进入对局页', (await count('.score-table')) === 1);
+console.log('\n== 2. 分屏结构 ==');
 check('上下两侧都在', (await count('[data-score-side]')) === 2);
-check('上方 B 侧已旋转', (await evalJs(
+check('上方 B 侧已旋转', await evalJs(
   `getComputedStyle(document.querySelector('[data-score-side="b"] .side-inner')).transform !== 'none'`
-)));
-check('A 侧未旋转', (await evalJs(
+));
+check('A 侧未旋转', await evalJs(
   `getComputedStyle(document.querySelector('[data-score-side="a"] .side-inner')).transform === 'none'`
-)));
-check('两侧显示传奇', (await text('[data-score-side="a"] .side-legend')) === '阿狸');
-check('B 侧显示传奇', (await text('[data-score-side="b"] .side-legend')) === '伊瑞莉雅');
-check('第 1 局标记', (await text('.st-game')) === '第 1 局');
-const clock0 = await text('[data-score-side="a"] .clock-value');
-check('整轮倒计时已启动', /^(60:00|59:5\d)$/.test(clock0), clock0);
-check('中心显示第 1 回合 A 行动', (await text('[data-center-face="a"] .cf-info')).includes('第 1 回合'));
-await shot('02-play-empty');
+));
+check('顶栏在', (await count('.score-topbar')) === 1);
+check('两侧各一个 +1', (await count('[data-point]')) === 2);
+check('两侧各一组 XP', (await count('.xp-row')) === 2);
+check('两侧各一个撤销', (await count('.undo-btn')) === 2);
+check('倒计时已启动', /^(60:00|59:5\d)$/.test(await text('[data-score-side="a"] .clock-value')), await text('[data-score-side="a"] .clock-value'));
+check('两侧倒计时一致',
+  (await text('[data-score-side="a"] .clock-value')) === (await text('[data-score-side="b"] .clock-value')));
+check('一开始无可撤销，撤销禁用',
+  await evalJs(`document.querySelector('[data-score-side="a"] .undo-btn').disabled === true`));
+await shot('01-board');
 
-/* ════════════ 3. 记分、资源、撤销、换回合 ════════════ */
+/* ════════════ 3. 计分、撤销、XP ════════════ */
 
-console.log('\n== 3. 记分、资源、撤销、换回合 ==');
-await click('[data-score-side="a"] [data-score-source="conquer"]');
-check('A 征服 +1', (await scoreOf('a')) === '1');
-await click('[data-score-side="a"] [data-score-source="card"]');
-check('A 卡牌 +1', (await scoreOf('a')) === '2');
-await click('[data-score-side="b"] [data-score-source="hold"]');
-check('B 据守 +1', (await scoreOf('b')) === '1');
+console.log('\n== 3. 计分、撤销、XP ==');
+await click('[data-point="a"]');
+check('A +1 → 1', (await scoreOf('a')) === '1');
+await click('[data-point="a"]');
+await click('[data-point="b"]');
+check('A=2 B=1', (await scoreOf('a')) === '2' && (await scoreOf('b')) === '1');
+check('有分后撤销可用',
+  await evalJs(`document.querySelector('[data-score-side="a"] .undo-btn').disabled === false`));
+
 await click('[data-score-side="a"] .undo-btn');
-check('A 撤销只回退自己最后一分', (await scoreOf('a')) === '1' && (await scoreOf('b')) === '1');
-await click('[data-score-side="a"] [data-score-source="conquer"]');
-await click('[data-score-side="a"] [data-score-source="conquer"]');
-check('A 追加到 3 分', (await scoreOf('a')) === '3');
-check('目标分刻度显示 /8', (await text('[data-score-side="a"] .score-target')) === '/8');
+check('A 撤销只回退自己', (await scoreOf('a')) === '1' && (await scoreOf('b')) === '1');
+await click('[data-score-side="a"] .undo-btn');
+await click('[data-score-side="a"] .undo-btn');
+check('撤销到底停在 0', (await scoreOf('a')) === '0');
+check('到 0 后撤销再次禁用',
+  await evalJs(`document.querySelector('[data-score-side="a"] .undo-btn').disabled === true`));
 
-await click('[data-score-side="a"] [data-resource="xp"] [data-delta="1"]');
-await click('[data-score-side="a"] [data-resource="xp"] [data-delta="1"]');
-check('XP 加到 2', (await text('[data-score-side="a"] [data-resource="xp"] .res-value')) === '2');
-await click('[data-score-side="a"] [data-resource="xp"] [data-delta="-1"]');
-check('XP 减到 1', (await text('[data-score-side="a"] [data-resource="xp"] .res-value')) === '1');
+await click('[data-score-side="a"] [data-delta="1"]');
+await click('[data-score-side="a"] [data-delta="1"]');
+check('XP 加到 2', (await xpOf('a')) === '2');
+await click('[data-score-side="a"] [data-delta="-1"]');
+check('XP 减到 1', (await xpOf('a')) === '1');
+check('XP 不影响比分', (await scoreOf('a')) === '0');
 
-await click('[data-center-face="a"] [data-action="next-round"]');
-check('下一回合 → 第 2 回合 B 行动', (await text('[data-center-face="a"] .cf-info')).includes('第 2 回合'));
-const afterRound = await state();
-check('行动玩家切到 B', afterRound.active === 'b');
-await click('[data-score-side="b"] [data-score-source="card"]');
-check('B 卡牌 +1', (await scoreOf('b')) === '2');
-check('得分事件已记录来源与回合', (await state()).events === 5);
-await shot('03-play-scored');
+/* 直接把 XP 顶到 99，验证步进器禁用（点 99 次不现实） */
+await evalJs(`window.__scoreStore.state.sides.a.xp = 99`);
+await sleep(150);
+check('XP 到 99 后加号禁用',
+  await evalJs(`document.querySelector('[data-score-side="a"] [data-delta="1"]').disabled === true`));
+await evalJs(`window.__scoreStore.state.sides.b.xp = 0`);
+await sleep(150);
+check('XP 到 0 后减号禁用',
+  await evalJs(`document.querySelector('[data-score-side="b"] [data-delta="-1"]').disabled === true`));
+await shot('02-scored');
 
-/* ════════════ 4. 结束本局 → 开始下一局 ════════════ */
+/* ════════════ 4. 倒计时与超时 ════════════ */
 
-console.log('\n== 4. 结束本局 → 开始下一局 ==');
-await click('[data-center-face="a"] [data-action="end-game"]');
-await waitFor(`!!document.querySelector('.score-dialog')`);
-check('结束本局弹层打开', (await count('.score-dialog')) === 1);
-check(
-  '默认胜者为比分领先方 A',
-  (await text('.score-dialog .pick-option.active b')) === 'A 方'
-);
-check(
-  '默认结束方式为得分结束',
-  (await text('.score-dialog .pick-chip.active')) === '得分结束'
-);
-await click('.score-dialog .btn-brand');
-await sleep(300);
-const afterGame1 = await state();
-check('第 1 局已结束，胜者 A', afterGame1.ended && afterGame1.winner === 'a');
-check('比分锁定 3:2', (await scoreOf('a')) === '3' && (await scoreOf('b')) === '2');
-check('中心显示本局结束', (await text('[data-center-face="a"] .cf-info')).includes('第 1 局结束'));
-check(
-  '本局结束后计分按钮禁用',
-  await evalJs(`document.querySelector('[data-score-side="a"] [data-score-source="conquer"]').disabled === true`)
-);
-check('出现「开始下一局」', (await count('[data-center-face="a"] [data-action="next-game"]')) === 1);
-await shot('04-end-game');
-
-await click('[data-center-face="a"] [data-action="next-game"]');
-await waitFor(`!!document.querySelector('.score-dialog')`);
-check(
-  '未选先手时不能开始下一局',
-  await evalJs(`document.querySelector('.score-dialog .btn-brand').disabled === true`)
-);
-await clickText('.score-dialog .pick-option', 'B 方先手');
-check(
-  '按规则建议可一键选败方先手',
-  (await text('.score-dialog .dlg-hint')).includes('上一局败方')
-);
-await click('.score-dialog .btn-brand');
-await sleep(300);
-const game2 = await state();
-check('进入第 2 局', game2.games === 2);
-check('新局比分与资源归零', game2.scoreA === 0 && game2.scoreB === 0 && game2.xpA === 0);
-check('第 2 局先手为 B', game2.first === 'b' && game2.active === 'b');
-check('整轮计时起点未重置', game2.startedAt === afterGame1.startedAt);
-
-/* ════════════ 5. 三局与两胜上限 ════════════ */
-
-console.log('\n== 5. 三局与两胜上限 ==');
-await click('[data-score-side="b"] [data-score-source="conquer"]');
-await click('[data-score-side="b"] [data-score-source="conquer"]');
-await click('[data-score-side="a"] [data-score-source="card"]');
-await click('[data-center-face="a"] [data-action="end-game"]');
-await waitFor(`!!document.querySelector('.score-dialog')`);
-check('第 2 局默认胜者为 B', (await text('.score-dialog .pick-option.active b')) === 'B 方');
-await click('.score-dialog .btn-brand');
-await sleep(250);
-check('前两局 1:1，仍可开第 3 局', (await count('[data-center-face="a"] [data-action="next-game"]')) === 1);
-
-await click('[data-center-face="a"] [data-action="next-game"]');
-await waitFor(`!!document.querySelector('.score-dialog')`);
-await clickText('.score-dialog .pick-option', 'A 方先手');
-await click('.score-dialog .btn-brand');
-await sleep(250);
-const game3 = await state();
-check('进入第 3 局', game3.games === 3 && game3.first === 'a');
-await click('[data-score-side="a"] [data-score-source="hold"]');
-await click('[data-score-side="a"] [data-score-source="hold"]');
-await click('[data-score-side="b"] [data-score-source="conquer"]');
-await click('[data-center-face="a"] [data-action="end-game"]');
-await waitFor(`!!document.querySelector('.score-dialog')`);
-await click('.score-dialog .btn-brand');
-await sleep(250);
-check('三局打满后不再出现「开始下一局」', (await count('[data-action="next-game"]')) === 0);
-check('出现「结束整场」', (await count('[data-center-face="a"] [data-action="end-match"]')) === 1);
-
-/* ════════════ 6. 结束整场与结果页 ════════════ */
-
-console.log('\n== 6. 结束整场与结果页 ==');
-await click('[data-center-face="a"] [data-action="end-match"]');
-await waitFor(`!!document.querySelector('.score-dialog')`);
-check('结束整场弹层显示 BO3 2:1', (await text('.match-summary')).includes('2 : 1'));
-check('整场胜者默认 A', (await text('.score-dialog .pick-option.active b')) === 'A 方');
-await click('.score-dialog .btn-brand');
-await waitFor(`!!document.querySelector('.score-result')`);
-check('结果页标题为 A 方胜', (await text('.result-title')) === 'A 方胜');
-check('结果页 BO3 比分为 2:1', (await text('.result-score')).replace(/\s+/g, '') === '2:1');
-check('结果页列出三局', (await count('.result-games .game-row')) === 3);
-check('结果页保留逐局资源', (await count('.result-games .gr-res:not(.gr-src)')) === 3);
-check('结果页保留逐局得分来源', (await count('.result-games .gr-src')) === 3);
-const firstGameSources = await text('.result-games .game-row:first-child .gr-src');
-check(
-  '首局来源计数与记录一致',
-  firstGameSources.includes('A 征 3') &&
-    firstGameSources.includes('据 1') &&
-    firstGameSources.includes('卡 1'),
-  firstGameSources
-);
-const endedState = await state();
-check('当前场已清空、历史 +1', endedState === null);
-const stored = await evalJs(`(() => ({
-  current: localStorage.getItem('riftbound.score.current.v1'),
-  history: JSON.parse(localStorage.getItem('riftbound.score.history.v1') ?? '[]').length
-}))()`);
-check('本机当前场已清除', stored.current === null);
-check('本机历史写入 1 场', stored.history === 1);
-await shot('05-result');
-
-/* ════════════ 7. 本机记录抽屉 ════════════ */
-
-console.log('\n== 7. 本机记录抽屉 ==');
-await click('.result-secondary');
-await waitFor(`!!document.querySelector('.hist-card')`);
-check('记录抽屉打开', (await count('.score-history')) === 1);
-check('记录里有 1 场', (await count('.hist-card')) === 1);
-check('记录显示双方传奇', (await text('.hist-card')).includes('阿狸') && (await text('.hist-card')).includes('伊瑞莉雅'));
-check('记录列出三局', (await count('.hist-card .game-row')) === 3);
-check('记录保留逐局资源', (await count('.hist-card .gr-res:not(.gr-src)')) === 3);
-check('记录保留逐局得分来源', (await count('.hist-card .gr-src')) === 3);
-await shot('06-history');
-await click('.drawer-in .sticky button');
-await sleep(250);
-check('抽屉可关闭', (await count('.score-history')) === 0);
-
-await click('.result-primary');
-await waitFor(`!!document.querySelector('.score-setup')`);
-check(
-  '「再来一场」回到准备页并显示历史场数',
-  (await text('.history-link')).includes('1 场')
-);
-
-/* ════════════ 8. 刷新恢复与超时正计时 ════════════ */
-
-console.log('\n== 8. 刷新恢复与超时正计时 ==');
-await startMatch('A 方先手');
-await click('[data-score-side="a"] [data-score-source="conquer"]');
-await click('[data-center-face="a"] [data-action="next-round"]');
-const beforeReload = await state();
-check('刷新前比分/回合已变化', beforeReload.scoreA === 1 && beforeReload.round === 2);
-await cdp('Page.reload');
-await waitFor(`!!document.querySelector('.score-table')`, 120);
-await sleep(350);
-const afterReload = await state();
-check('刷新后仍在记分页', (await count('.score-table')) === 1);
-check('刷新后比分恢复', afterReload.scoreA === 1, `${afterReload.scoreA}`);
-check('刷新后回合与行动玩家恢复', afterReload.round === 2 && afterReload.active === 'b');
-check('刷新后整轮计时继续', (await text('[data-score-side="a"] .clock-value')).match(/^\d{2}:\d{2}$/) !== null);
-
-await evalJs(`window.__scoreStore.match.startedAt = Date.now() - 61 * 60 * 1000`);
+console.log('\n== 4. 倒计时与超时 ==');
+const before = await storeSnapshot();
+await evalJs(`window.__scoreStore.state.startedAt = Date.now() - 61 * 60 * 1000`);
 await sleep(1300);
-const overtimeText = await text('[data-score-side="a"] .clock-value');
-check('超过整轮时长后显示正计时', overtimeText.startsWith('+'), overtimeText);
-check(
-  '超时状态有独立样式',
-  await evalJs(`document.querySelector('[data-score-side="a"] .side-clock').classList.contains('overtime')`)
-);
-await shot('07-overtime');
+const overText = await text('[data-score-side="a"] .clock-value');
+check('超过 60 分钟后转正计时', overText.startsWith('+'), overText);
+check('超时有独立样式',
+  await evalJs(`document.querySelector('[data-score-side="a"] .side-clock').classList.contains('overtime')`));
+await click('[data-point="b"]');
+check('超时后仍能记分', (await scoreOf('b')) === '2');
+await shot('03-overtime');
 
-await click('.st-end');
-await waitFor(`!!document.querySelector('.score-dialog')`);
-await click('.dlg-discard');
+/* ════════════ 5. 刷新：继续 / 重新开始 ════════════ */
+
+console.log('\n== 5. 刷新询问 ==');
+const beforeReload = await storeSnapshot();
+await cdp('Page.reload');
+await waitFor(`!!document.querySelector('.score-shell')`, 120);
 await sleep(350);
-check('放弃本场后回到准备页', (await count('.score-setup')) === 1);
-check('放弃不写入历史', (await evalJs(`window.__scoreStore.history.length`)) === 1);
-check('放弃后当前场为空', (await state()) === null);
 
-/* ════════════ 9. 手机布局 ════════════ */
+check('刷新后弹出询问', (await count('.score-dialog')) === 1);
+check('询问不可关闭（无关闭按钮）', (await count('.score-dialog .sd-close')) === 0);
+check('询问里有比分', (await text('.resume-summary')).includes(`${beforeReload.scoreA} : ${beforeReload.scoreB}`));
+check('后台比分未丢', (await scoreOf('a')) === String(beforeReload.scoreA));
+const askingState = await storeSnapshot();
+check('询问期间 asking=true', askingState.asking === true);
 
-console.log('\n== 9. 手机布局 ==');
-await startMatch('A 方先手');
-await click('[data-score-side="a"] [data-score-source="conquer"]');
-await click('[data-score-side="b"] [data-score-source="hold"]');
+await click('.score-dialog [data-action="continue"]');
+await sleep(300);
+check('「继续上一场」关掉询问', (await count('.score-dialog')) === 0);
+check('继续后比分保持', (await scoreOf('a')) === String(beforeReload.scoreA));
+const continued = await storeSnapshot();
+check('继续后计时起点不变', continued.startedAt === beforeReload.startedAt);
+check('继续后 XP 保持', continued.xpA === beforeReload.xpA);
 
+await cdp('Page.reload');
+await waitFor(`!!document.querySelector('.score-dialog')`, 120);
+await sleep(300);
+check('再次刷新又问一次', (await count('.score-dialog')) === 1);
+await click('.score-dialog [data-action="restart"]');
+await sleep(350);
+const restarted = await storeSnapshot();
+check('「重新开始」关掉询问', (await count('.score-dialog')) === 0);
+check('重新开始后比分归零', restarted.scoreA === 0 && restarted.scoreB === 0);
+check('重新开始后 XP 归零', restarted.xpA === 0 && restarted.xpB === 0);
+check('重新开始后计时从头走',
+  /^(60:00|59:5\d)$/.test(await text('[data-score-side="a"] .clock-value')),
+  await text('[data-score-side="a"] .clock-value'));
+await shot('04-restart');
+
+/* ════════════ 6. 最大化 ════════════ */
+
+console.log('\n== 6. 最大化 ==');
+await click('[data-point="a"]');
+const maxBase = await storeSnapshot();
+await click('.st-btn');
+await sleep(350);
+check('点最大化后顶栏消失', (await count('.score-topbar')) === 0);
+check('最大化后两侧撑满整屏', await evalJs(
+  `Math.abs(document.querySelector('.score-shell').getBoundingClientRect().height - window.innerHeight) <= 1`
+));
+check('最大化后比分仍在', (await scoreOf('a')) === String(maxBase.scoreA));
+await shot('05-maximized');
+
+await evalJs(`history.back()`);
+const backOk = await waitFor(`!!document.querySelector('.score-topbar')`, 20);
+check('浏览器返回退出最大化', backOk);
+check('返回后比分不变', (await scoreOf('a')) === String(maxBase.scoreA));
+
+await click('.st-btn');
+await sleep(300);
+check('再次进入最大化', (await count('.score-topbar')) === 0);
+await cdp('Page.reload');
+await waitFor(`!!document.querySelector('.score-shell')`, 120);
+await sleep(350);
+check('刷新后强制回普通模式', (await count('.score-topbar')) === 1);
+check('刷新后 history.state 不残留最大化',
+  await evalJs(`!(history.state && history.state.scoreMax === true)`));
+/* 这次刷新同样会问一句，先关掉再做布局验收 */
+if ((await count('.score-dialog')) === 1) {
+  await click('.score-dialog [data-action="continue"]');
+  await sleep(250);
+}
+
+/* ════════════ 7. 手机布局 ════════════ */
+
+console.log('\n== 7. 手机布局 ==');
 await cdp('Emulation.setDeviceMetricsOverride', {
   width: 390,
   height: 664,
@@ -466,19 +378,16 @@ await cdp('Emulation.setDeviceMetricsOverride', {
 });
 await sleep(500);
 check('390×664 无横向溢出', await evalJs(`document.documentElement.scrollWidth <= 390`));
-check('390×664 对局一屏放下', await evalJs(`document.documentElement.scrollHeight <= window.innerHeight + 2`));
-check(
-  '390×664 上下两侧都在视口内',
-  await evalJs(`(() => {
-    const b = document.querySelector('[data-score-side="b"]').getBoundingClientRect();
-    const a = document.querySelector('[data-score-side="a"]').getBoundingClientRect();
-    return b.top >= -1 && a.bottom <= window.innerHeight + 1 && a.top > b.bottom;
-  })()`)
-);
-check('390×664 计分按钮足够大', await evalJs(
-  `document.querySelector('[data-score-side="a"] [data-score-source="conquer"]').getBoundingClientRect().height >= 34`
+check('390×664 一屏放下', await evalJs(`document.documentElement.scrollHeight <= window.innerHeight + 2`));
+check('390×664 上下两侧都在视口内', await evalJs(`(() => {
+  const b = document.querySelector('[data-score-side="b"]').getBoundingClientRect();
+  const a = document.querySelector('[data-score-side="a"]').getBoundingClientRect();
+  return b.top >= -1 && a.bottom <= window.innerHeight + 1 && a.top >= b.bottom - 1;
+})()`));
+check('390×664 +1 按钮足够大', await evalJs(
+  `document.querySelector('[data-point="a"]').getBoundingClientRect().height >= 46`
 ));
-await shot('08-mobile-390');
+await shot('06-mobile-390');
 
 await cdp('Emulation.setDeviceMetricsOverride', {
   width: 320,
@@ -488,16 +397,13 @@ await cdp('Emulation.setDeviceMetricsOverride', {
 });
 await sleep(500);
 check('320×568 无横向溢出', await evalJs(`document.documentElement.scrollWidth <= 320`));
-check('320×568 对局一屏放下', await evalJs(`document.documentElement.scrollHeight <= window.innerHeight + 2`));
-check(
-  '320×568 两侧仍可见',
-  await evalJs(`(() => {
-    const b = document.querySelector('[data-score-side="b"]').getBoundingClientRect();
-    const a = document.querySelector('[data-score-side="a"]').getBoundingClientRect();
-    return b.top >= -1 && a.bottom <= window.innerHeight + 1 && a.height > 160;
-  })()`)
-);
-await shot('09-mobile-320');
+check('320×568 一屏放下', await evalJs(`document.documentElement.scrollHeight <= window.innerHeight + 2`));
+check('320×568 两侧仍可见', await evalJs(`(() => {
+  const b = document.querySelector('[data-score-side="b"]').getBoundingClientRect();
+  const a = document.querySelector('[data-score-side="a"]').getBoundingClientRect();
+  return b.top >= -1 && a.bottom <= window.innerHeight + 1 && a.height > 150;
+})()`));
+await shot('07-mobile-320');
 await cdp('Emulation.clearDeviceMetricsOverride');
 
 /* ════════════ 汇总 ════════════ */

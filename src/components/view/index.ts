@@ -84,7 +84,7 @@ export const ViewComponents: Record<string, unknown> = {
   /* 小工具:积分榜速查(直连官方网关,只落本机快照,无需数据包) */
   rank: RankLadderView,
 
-  /* 小工具:牌桌记分(1v1 BO3,手动记分,记录只存本机) */
+  /* 小工具:牌桌记分(上下分屏对侧旋转,只记比分/XP/倒计时,数据只存本机) */
   score: ScoreBoardView,
 
   /* 小工具:小游戏(使用站点内置的 SC 印版卡表) */

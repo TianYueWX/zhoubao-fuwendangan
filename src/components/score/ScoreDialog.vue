@@ -12,11 +12,14 @@ const props = defineProps<{
   open: boolean;
   title: string;
   note?: string;
+  /** false = 必须做出选择（刷新后的「继续/重开」询问） */
+  dismissable?: boolean;
 }>();
 
 const emit = defineEmits<{ (e: 'close'): void }>();
 
 function close(): void {
+  if (props.dismissable === false) return;
   emit('close');
 }
 
@@ -50,7 +53,13 @@ onBeforeUnmount(() => {
             <span class="sd-eyebrow">Score Sheet</span>
             <h2>{{ title }}</h2>
           </div>
-          <button type="button" class="sd-close" aria-label="关闭" @click="close">
+          <button
+            v-if="dismissable !== false"
+            type="button"
+            class="sd-close"
+            aria-label="关闭"
+            @click="close"
+          >
             <X :size="18" aria-hidden="true" />
           </button>
         </header>

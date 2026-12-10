@@ -3,146 +3,90 @@
  *
  * 「记分工具」的响应式单例与自动落盘。
  *
- * 每次操作都立刻写 localStorage：
- *   · 用户中途刷新/误关页面，回来仍是同一场；
- *   · 整轮计时靠 startedAt 计算，不依赖页面一直开着；
- *   · 已完成的整场进入 history，当前场清空。
+ * 只有一份数据：当前场。每次操作立刻写 localStorage：
+ *   · 刷新/误关页面，回来先问「继续上一场 / 重新开始」；
+ *   · 计时靠 startedAt 计算，不依赖页面一直开着；
+ *   · 没有历史、没有已完成记录。
  *
  * 这里不做任何规则判定，只把纯逻辑层的结果接进 Vue。
  * ============================================================== */
 
 import { reactive } from 'vue';
 import {
-  addScore as addScoreTo,
-  adjustResource as adjustResourceIn,
-  createMatch,
-  endGame as endGameIn,
-  endMatch as endMatchIn,
-  nextRound as nextRoundIn,
-  setActive as setActiveIn,
-  startNextGame as startNextGameIn,
-  undoScore as undoScoreIn
+  addPoint as addPointTo,
+  adjustXp as adjustXpIn,
+  createState,
+  undoPoint as undoPointTo
 } from './model';
-import {
-  clearCurrent,
-  clearHistory,
-  loadCurrent,
-  loadHistory,
-  pushHistory,
-  saveCurrent,
-  saveHistory
-} from './storage';
-import type {
-  GameEndType,
-  MatchState,
-  MatchWinner,
-  NewMatchInput,
-  ResourceKey,
-  SavedMatch,
-  ScoreSource,
-  SideId
-} from './types';
+import { clearCurrent, loadCurrent, saveCurrent } from './storage';
+import type { ScoreState, SideId } from './types';
 
 export interface ScoreStoreState {
   ready: boolean;
-  match: MatchState | null;
-  history: SavedMatch[];
+  /** 当前生效的场 */
+  state: ScoreState | null;
+  /** 打开时发现本机有存档 —— 需要问一句继续还是重开 */
+  asking: boolean;
 }
 
 export const scoreState = reactive<ScoreStoreState>({
   ready: false,
-  match: null,
-  history: []
+  state: null,
+  asking: false
 });
 
 let saveFailures = 0;
 
 /** 读一次本机数据；重复调用无副作用。 */
-export function initScoreStore(): void {
+export function initScoreStore(now: number = Date.now()): void {
   if (scoreState.ready) return;
-  scoreState.match = loadCurrent();
-  scoreState.history = loadHistory();
+  const saved = loadCurrent();
+  scoreState.state = saved ?? createState(now);
+  scoreState.asking = saved !== null;
+  if (!saved) saveCurrent(scoreState.state);
   scoreState.ready = true;
 }
 
-function commit(match: MatchState): MatchState {
-  scoreState.match = match;
-  if (!saveCurrent(match)) saveFailures += 1;
-  return match;
+function commit(state: ScoreState): ScoreState {
+  scoreState.state = state;
+  if (!saveCurrent(state)) saveFailures += 1;
+  return state;
 }
 
-export function startMatch(input: NewMatchInput): MatchState {
-  initScoreStore();
-  return commit(createMatch(input));
+/** 「继续上一场」：存档本来就是当前场，只关掉询问。 */
+export function continueMatch(): void {
+  scoreState.asking = false;
 }
 
-export function addScore(side: SideId, source: ScoreSource): void {
-  if (!scoreState.match) return;
-  commit(addScoreTo(scoreState.match, side, source));
+/** 「重新开始」：清空比分与 XP，计时从头走，立即落盘。 */
+export function restartMatch(now: number = Date.now()): void {
+  commit(createState(now));
+  scoreState.asking = false;
 }
 
-export function undoScore(side: SideId): void {
-  if (!scoreState.match) return;
-  commit(undoScoreIn(scoreState.match, side));
+export function addPoint(side: SideId): void {
+  if (!scoreState.state) return;
+  commit(addPointTo(scoreState.state, side));
 }
 
-export function adjustResource(side: SideId, key: ResourceKey, delta: number): void {
-  if (!scoreState.match) return;
-  commit(adjustResourceIn(scoreState.match, side, key, delta));
+export function undoPoint(side: SideId): void {
+  if (!scoreState.state) return;
+  commit(undoPointTo(scoreState.state, side));
 }
 
-export function nextRound(): void {
-  if (!scoreState.match) return;
-  commit(nextRoundIn(scoreState.match));
+export function adjustXp(side: SideId, delta: number): void {
+  if (!scoreState.state) return;
+  commit(adjustXpIn(scoreState.state, side, delta));
 }
 
-export function setActive(side: SideId): void {
-  if (!scoreState.match) return;
-  commit(setActiveIn(scoreState.match, side));
-}
-
-export function endGame(winner: MatchWinner, type: GameEndType): void {
-  if (!scoreState.match) return;
-  commit(endGameIn(scoreState.match, winner, type));
-}
-
-export function startNextGame(first: SideId): void {
-  if (!scoreState.match) return;
-  commit(startNextGameIn(scoreState.match, first));
-}
-
-/**
- * 结束整场：写历史、清当前。
- * 返回已结束的整场，供结果页当场展示（刷新后不再保留）。
- */
-export function endMatch(winner: MatchWinner): MatchState | null {
-  if (!scoreState.match) return null;
-  const ended = endMatchIn(scoreState.match, winner);
-  scoreState.history = pushHistory(scoreState.history, ended, Date.now());
-  saveHistory(scoreState.history);
-  scoreState.match = null;
-  clearCurrent();
-  return ended;
-}
-
-/** 不记录，直接放弃当前场。 */
-export function abandonMatch(): void {
-  scoreState.match = null;
+/** 丢弃当前场（离开工具等场景）。 */
+export function discardMatch(): void {
+  scoreState.state = null;
+  scoreState.asking = false;
   clearCurrent();
 }
 
-export function deleteSaved(matchId: string): void {
-  scoreState.history = scoreState.history.filter((row) => row.match.id !== matchId);
-  saveHistory(scoreState.history);
-}
-
-export function clearSavedHistory(): void {
-  scoreState.history = [];
-  saveHistory(scoreState.history);
-  clearHistory();
-}
-
-/** 测试与诊断用：导出写入失败的累计次数（不参与界面）。 */
+/** 测试与诊断用：写入失败的累计次数（不参与界面）。 */
 export function scoreSaveFailures(): number {
   return saveFailures;
 }
